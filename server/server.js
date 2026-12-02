@@ -58,6 +58,20 @@ app.use('/api', apiLimiter);
 // --- Static file serving for uploaded images/resume ---
 app.use('/uploads', express.static(path.join(__dirname, 'uploads')));
 
+app.get('/', (req, res) => {
+  res.status(200).json({
+    success: true,
+    message: 'Portfolio Backend API is running',
+    version: '1.0.0',
+    endpoints: {
+      health: '/api/health',
+      projects: '/api/projects',
+      auth: '/api/auth'
+    }
+  });
+});
+
+
 // --- Routes ---
 app.get('/api/health', (req, res) => res.json({ status: 'ok', uptime: process.uptime() }));
 app.use('/api/auth', authRoutes);
