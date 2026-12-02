@@ -1,7 +1,20 @@
+
 import { useEffect, useState } from 'react';
-import { FiStar, FiGitBranch, FiExternalLink } from 'react-icons/fi';
+import {
+  FiStar,
+  FiGitBranch,
+  FiExternalLink,
+} from 'react-icons/fi';
 import Reveal from './Reveal';
 import api from '../utils/api';
+
+function getArray(response) {
+  if (Array.isArray(response)) return response;
+  if (Array.isArray(response?.data)) return response.data;
+  if (Array.isArray(response?.repos)) return response.repos;
+  if (Array.isArray(response?.results)) return response.results;
+  return [];
+}
 
 export default function PinnedRepos() {
   const [repos, setRepos] = useState([]);
@@ -9,60 +22,126 @@ export default function PinnedRepos() {
   const [loaded, setLoaded] = useState(false);
 
   useEffect(() => {
-    api
-      .get('/github/pinned')
-      .then((res) => {
-        if (res.data.length > 0) {
-          setRepos(res.data);
-        } else {
-          // No token configured server-side, or nothing pinned — fall
-          // back to top-starred repos so the section still has content.
-          setLabel('Top Repositories');
-          return api.get('/github/repos').then((r) => setRepos(r.data));
+    let mounted = true;
+
+    async function fetchRepos() {
+      try {
+        const pinnedResponse = await api.get('/github/pinned');
+        let repositories = getArray(pinnedResponse.data);
+
+        if (repositories.length > 0) {
+          if (mounted) {
+            setRepos(repositories);
+            setLabel('Pinned Repositories');
+          }
+          return;
         }
-      })
-      .catch(() => {})
-      .finally(() => setLoaded(true));
+
+        const reposResponse = await api.get('/github/repos');
+        repositories = getArray(reposResponse.data);
+
+        if (mounted) {
+          setRepos(repositories);
+          setLabel('Top Repositories');
+        }
+      } catch (error) {
+        console.error('GitHub repositories error:', error);
+
+        if (mounted) {
+          setRepos([]);
+        }
+      } finally {
+        if (mounted) {
+          setLoaded(true);
+        }
+      }
+    }
+
+    fetchRepos();
+
+    return () => {
+      mounted = false;
+    };
   }, []);
 
-  if (loaded && repos.length === 0) return null;
+  if (!loaded || repos.length === 0) return null;
 
   return (
     <div>
-      <h3 className="font-display font-semibold text-lg mb-4">{label}</h3>
-      <div className="grid sm:grid-cols-2 gap-4">
-        {repos.map((repo, i) => (
-          <Reveal key={repo.name} direction="up" delay={i * 0.06}>
-            <a
-              href={repo.url}
-              target="_blank"
-              rel="noreferrer"
-              className="group flex flex-col h-full p-5 rounded-xl border border-border bg-card hover:border-secondary/50 hover:-translate-y-1 transition-all"
+      <h3 className="font-display font-semibold text-lg mb-4">
+        {label}
+      </h3>
+
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+        {repos.map((repo, index) => {
+          const repoName = repo?.name || 'Untitled Repository';
+          const repoUrl =
+            repo?.htmlUrl ||
+            repo?.html_url ||
+            repo?.url ||
+            '#';
+
+          const stars =
+            repo?.stars ??
+            repo?.stargazers_count ??
+            0;
+
+          const forks =
+            repo?.forks ??
+            repo?.forks_count ??
+            0;
+
+          return (
+            <Reveal
+              key={repo?.id || repoName}
+              direction="up"
+              delay={index * 0.05}
             >
-              <div className="flex items-start justify-between gap-2">
-                <span className="font-mono text-sm font-medium group-hover:text-secondary transition-colors truncate">
-                  {repo.name}
-                </span>
-                <FiExternalLink size={13} className="text-muted shrink-0 mt-0.5" />
-              </div>
-              {repo.description && (
-                <p className="text-xs text-muted mt-2 leading-relaxed line-clamp-2 flex-1">
-                  {repo.description}
-                </p>
-              )}
-              <div className="flex items-center gap-4 mt-4 text-xs text-muted">
-                {repo.language && (
-                  <span className="flex items-center gap-1.5">
-                    <span className="w-2 h-2 rounded-full bg-secondary" />
-                    {repo.language}
+              <div className="h-full rounded-2xl border border-border bg-card p-5 hover:border-secondary/50 transition-colors">
+                <div className="flex items-start justify-between gap-3">
+                  <div className="min-w-0">
+                    <h4 className="font-semibold truncate">
+                      {repoName}
+                    </h4>
+
+                    <p className="text-sm text-muted mt-2 line-clamp-2">
+                      {repo?.description || 'No description available.'}
+                    </p>
+                  </div>
+
+                  <a
+                    href={repoUrl}
+                    target="_blank"
+                    rel="noreferrer"
+                    aria-label={`View ${repoName} on GitHub`}
+                    className="text-muted hover:text-secondary transition-colors shrink-0"
+                  >
+                    <FiExternalLink size={18} />
+                  </a>
+                </div>
+
+                <div className="flex items-center flex-wrap gap-4 mt-5 text-xs text-muted">
+                  {repo?.language && (
+                    <span className="flex items-center gap-1.5">
+                      <span className="w-2 h-2 rounded-full bg-secondary" />
+                      {repo.language}
+                    </span>
+                  )}
+
+                  <span className="flex items-center gap-1">
+                    <FiStar size={13} />
+                    {stars}
                   </span>
-                )}
-                <span className="flex items-center gap-1"><FiStar size={12} /> {repo.stars}</span>
-                <span className="flex items-center gap-1"><FiGitBranch size={12} /> {repo.forks}</span>
+
+                  <span className="flex items-center gap-1">
+                    <FiGitBranch size={13} />
+                    {forks}
+                  </span>
+                </div>
               </div>
-            </a>
-          </Reveal>
-        ))}
+            </Reveal>
+          );
+        })}
       </div>
     </div>
   );
